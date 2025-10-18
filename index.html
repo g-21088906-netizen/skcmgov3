@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>SmartDash SKCM v2.1 (Unified)</title>
+
+<!-- Chart.js + PapaParse (CDN) -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+
+<style>
+:root{
+--bg:#f6f8fb; --card:#ffffff; --text:#0f172a; --muted:#64748b;
+--brand:#2563eb; --accent:#38bdf8; --ok:#16a34a; --warn:#f59e0b; --bad:#ef4444;
+--ring: rgba(37,99,235,.15);
+}
+
+/* THEME: dark */
+:root.theme-dark{
+--bg:#0b1220; --card:#0f172a; --text:#e5e7eb; --muted:#9ca3af;
+--brand:#60a5fa; --accent:#22d3ee; --ok:#22c55e; --warn:#fbbf24; --bad:#f87171; --ring:rgba(96,165,250,.2);
+}
+/* THEME: presets */
+:root.theme-grey{ --brand:#6b7280; --accent:#94a3b8; }
+:root.theme-orange{ --brand:#f97316; --accent:#fdba74; }
+:root.theme-lime{ --brand:#65a30d; --accent:#a3e635; }
+:root.theme-sea{ --brand:#0284c7; --accent:#22d3ee; }
+:root.theme-bumble{ --brand:#ca8a04; --accent:#fde047; }
+
+/* Layout */
+*{box-sizing:border-box}
+body{
+margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Noto Sans", "Apple Color Emoji", "Segoe UI Emoji";
+background:var(--bg); color:var(--text);
+}
+.container{max-width:1200px; margin:0 auto; padding:16px;}
+.header{
+display:flex; align-items:center; gap:12px; flex-wrap:wrap; justify-content:space-between;
+}
+.brand{font-weight:800; letter-spacing:.2px; font-size:20px}
+.controls{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+input[type="file"]{display:none}
+label.btn{padding:10px 12px; border-radius:10px; background:var(--card); border:1px solid #e5e7eb; color:var(--text); cursor:pointer}
+select,button{
+padding:10px 12px; border-radius:10px; border:1px solid #e5e7eb; background:var(--card); color:var(--text);
+}
+button.primary{background:var(--brand); color:#fff; border-color:transparent}
+button.ghost{background:transparent; border-color:var(--brand); color:var(--brand)}
+.badge{padding:6px 10px; border-radius:999px; background:var(--ring); color:var(--brand); font-weight:600}
+
+.tabs{display:flex; gap:8px; margin:16px 0; flex-wrap:wrap}
+.tab{padding:10px 14px; border-radius:12px; background:var(--card); border:1px solid #e5e7eb; cursor:pointer}
+.tab.active{background:var(--brand); color:#fff; border-color:transparent}
+
+.grid{display:grid; gap:12px}
+@media(min-width:700px){ .grid.cols-2{grid-template-columns:1fr 1fr} }
+@media(min-width:1000px){ .grid.cols-3{grid-template-columns:1fr 1fr 1fr} }
+
+.card{
+background:var(--card); border:1px solid #e5e7eb; border-radius:14px; padding:12px;
+box-shadow:0 1px 0 rgba(0,0,0,.03);
+}
+.card h3{margin:0 0 8px 0; font-size:15px}
+.kpi{display:flex; align-items:flex-end; gap:12px}
+.kpi .big{font-size:28px; font-weight:800}
+.muted{color:var(--muted); font-size:12px}
+
+/* Tables */
+.table{width:100%; border-collapse:collapse; font-size:14px}
+.table th,.table td{border-bottom:1px solid #e5e7eb; padding:8px 10px; text-align:left}
+.table thead th{font-size:12px; letter-spacing:.4px; color:var(--muted)}
+.table tbody tr:hover{background:rgba(148,163,184,.08)}
+.tag{padding:2px 8px; border-radius:999px; font-size:12px; background:var(--ring); color:var(--brand)}
+
+/* Charts fix height */
+.canvas-wrap{min-height:220px; display:flex; align-items:center}
+canvas{max-width:100%}
+
+/* Footer */
+.footer{margin:24px 0; text-align:center; color:var(--muted); font-size:12px}
+.hr{height:1px; background:#e5e7eb; margin:12px 0}
+
+/* Hidden sections */
+.view{display:none}
+.view.active{display:block}
+</style>
+</head>
+<body>
+<div class="container">
+<div class="header">
+<div class="brand">📊 SmartDash SKCM <span class="badge">v2.1</span></div>
+<div class="controls">
+<label class="btn" for="fileCsv">📥 Import CSV Induk</label><input id="fileCsv" type="file" accept=".csv" />
+<button id="btnExport" class="ghost">⬇️ Eksport Ringkasan CSV</button>
+<button id="btnPrint" class="primary">🖨️ Cetak / PDF</button>
+<select id="themeSel" title="Tema">
+<option value="light">Tema Cerah</option>
+<option value="dark">Tema Gelap</option>
+<option value="grey">Grey</option>
+<option value="orange">Orange</option>
+<option value="lime">Lime Green</option>
+<option value="sea">Sea Blue</option>
+<option value="bumble">Bumblebee</option>
+</select>
+<button id="btnSample" title="Muat turun templat CSV">📄 Templat CSV</button>
+</div>
+</div>
+
+<div class="tabs">
+<div class="tab active" data-view="dash">Dashboard</div>
+<div class="tab" data-view="akd">Akademik</div>
+<div class="tab" data-view="hem">HEM</div>
+<div class="tab" data-view="koko">Kokurikulum</div>
+<div class="tab" data-view="arkib">Arkib</div>
+</div>
+
+<!-- DASHBOARD -->
+<section id="view-dash" class="view active">
+<div class="grid cols-3">
+<div class="card"><h3>Jumlah Murid</h3><div class="kpi"><div class="big" id="kpiTotal">0</div><div class="muted" id="kpiKelas">0 kelas</div></div></div>
+<div class="card"><h3>Lelaki / Perempuan</h3><div class="kpi"><div class="big" id="kpiLP">0 / 0</div><div class="muted" id="kpiLPpct">—</div></div></div>
+<div class="card"><h3>Tab Terkini</h3><div class="kpi"><div class="big" id="kpiNow">Dashboard</div><div class="muted">mod ringkas</div></div></div>
+</div>
+<div class="grid cols-2" style="margin-top:12px">
+<div class="card">
+<h3>Ringkasan per Kelas</h3>
+<div class="canvas-wrap"><canvas id="chartKelas"></canvas></div>
+<div class="hr"></div>
+<table class="table" id="tblKelas"><thead><tr>
+<th>#</th><th>Kelas</th><th>L</th><th>P</th><th>Jumlah</th>
+</tr></thead><tbody></tbody></table>
+</div>
+<div class="card">
+<h3>Ringkasan per Tahun</h3>
+<div class="canvas-wrap"><canvas id="chartTahun"></canvas></div>
+<div class="hr"></div>
+<table class="table" id="tblTahun"><thead><tr>
+<th>#</th><th>Tahun</th><th>L</th><th>P</th><th>Jumlah</th>
+</tr></thead><tbody></tbody></table>
+</div>
+</div>
+</section>
+
+<!-- AKADEMIK -->
+<section id="view-akd" class="view">
+<div class="grid cols-2">
+<div class="card">
+<h3>Prestasi (auto-kenal lajur: <span class="tag">gred/markah</span>)</h3>
+<div class="canvas-wrap"><canvas id="chartAkd"></canvas></div>
+<div class="muted" id="akdHint">Tiada lajur “gred/markah” ditemui — tambah kolum seperti <em>gred_bm</em>, <em>markah_math</em> dalam CSV.</div>
+</div>
+<div class="card">
+<h3>Senarai Kolum Akademik Dikesan</h3>
+<table class="table" id="tblAkd"><thead><tr>
+<th>#</th><th>Kolum</th><th>Contoh Nilai</th>
+</tr></thead><tbody></tbody></table>
+</div>
+</div>
+</section>
+
+<!-- HEM -->
+<section id="view-hem" class="view">
+<div class="grid cols-2">
+<div class="card">
+<h3>Kehadiran (auto-kenal lajur: <span class="tag">kehadir</span>)</h3>
+<div class="canvas-wrap"><canvas id="chartHem"></canvas></div>
+<div class="muted" id="hemHint">Tiada lajur “kehadir” ditemui — contoh kolum: <em>kehadiran_2025</em>.</div>
+</div>
+<div class="card">
+<h3>Sahsiah & Bantuan (yuran/bantuan)</h3>
+<table class="table" id="tblHem"><thead><tr>
+<th>#</th><th>Nama</th><th>Kelas</th><th>Kehadiran</th><th>Bantuan/Yuran</th>
+</tr></thead><tbody></tbody></table>
+</div>
+</div>
+</section>
+
+<!-- KOKURIKULUM -->
+<section id="view-koko" class="view">
+<div class="grid cols-2">
+<div class="card">
+<h3>Penyertaan Kokurikulum (auto-kenal lajur: <span class="tag">koko/kokurikulum</span>)</h3>
+<div class="canvas-wrap"><canvas id="chartKoko"></canvas></div>
+<div class="muted" id="kokoHint">Tiada lajur berkaitan koko ditemui — contoh kolum: <em>koko_utama, pencapaian_koko</em>.</div>
+</div>
+<div class="card">
+<h3>Senarai Keahlian</h3>
+<table class="table" id="tblKoko"><thead><tr>
+<th>#</th><th>Nama</th><th>Kelas</th><th>Keahlian</th><th>Pencapaian</th>
+</tr></thead><tbody></tbody></table>
+</div>
+</div>
+</section>
+
+<!-- ARKIB -->
+<section id="view-arkib" class="view">
+<div class="card">
+<h3>Arkib Data</h3>
+<div class="controls" style="margin:6px 0 12px 0">
+<input id="arkibYear" type="number" placeholder="Tapis ikut tahun (cth 2023)" style="width:180px; padding:10px 12px; border-radius:10px; border:1px solid #e5e7eb; background:var(--card); color:var(--text)"/>
+<button id="btnArkib" class="ghost">Tapis</button>
+</div>
+<table class="table" id="tblArkib"><thead><tr>
+<th>#</th><th>Nama</th><th>Kelas</th><th>Tahun</th><th>Catatan Arkib (auto)</th>
+</tr></thead><tbody></tbody></table>
+<div class="muted" style="margin-top:6px">Tips: untuk guna arkib, sediakan kolum seperti <em>tahun_data</em> atau gunakan <em>tahun</em> sedia ada.</div>
+</div>
+</section>
+
+<div class="footer">© SmartDash SKCM • Data disimpan dalam memori pelayar (tiada muat naik ke pelayan)</div>
+</div>
+
+<script>
+/* ========= STATE ========= */
+let RAW=[], META={}, charts={};
+const QS = s=>document.querySelector(s), QSA=s=>[...document.querySelectorAll(s)];
+
+/* ========= THEME ========= */
+function applyTheme(v){
+document.documentElement.className = '';
+if(v==='dark') document.documentElement.classList.add('theme-dark');
+if(v==='grey') document.documentElement.classList.add('theme-grey');
+if(v==='orange') document.documentElement.classList.add('theme-orange');
+if(v==='lime') document.documentElement.classList.add('theme-lime');
+if(v==='sea') document.documentElement.classList.add('theme-sea');
+if(v==='bumble') document.documentElement.classList.add('theme-bumble');
+localStorage.setItem('skcm_theme', v);
+}
+const savedTheme = localStorage.getItem('skcm_theme')||'light';
+QS('#themeSel').value=savedTheme; applyTheme(savedTheme);
+QS('#themeSel').addEventListener('change',e=>applyTheme(e.target.value));
+
+/* ========= TABS ========= */
+QSA('.tab').forEach(t=>{
+t.addEventListener('click', ()=>{
+QSA('.tab').forEach(x=>x.classList.remove('active')); t.classList.add('active');
+QSA('.view').forEach(v=>v.classList.remove('active'));
+QS('#view-'+t.dataset.view).classList.add('active');
+QS('#kpiNow').textContent=t.textContent;
+})
+});
+
+/* ========= HELPERS ========= */
+function by(arr, key){
+const m=new Map();
+arr.forEach(r=>{
+const k=(r[key]??'').toString().trim();
+if(!m.has(k)) m.set(k, []);
+m.get(k).push(r);
+});
+return m;
+}
+function sum(arr, fn){ return arr.reduce((a,b)=>a+(fn?fn(b):b),0); }
+function pct(n,d){ return d? Math.round((n/d)*1000)/10 : 0; }
+function first(arr,key){ const v=arr.find(x=>x[key]); return v? v[key] : ''; }
+
+/* ========= CSV IMPORT ========= */
+QS('#fileCsv').addEventListener('change', (e)=>{
+const f = e.target.files[0]; if(!f) return;
+Papa.parse(f, {
+header:true, dynamicTyping:false, skipEmptyLines:true,
+complete: res=>{
+RAW = res.data.map(row=>{
+// normalise essential fields
+return {
+id: row.id ?? row.ID ?? row.nokp ?? row.noic ?? '',
+nama: row.nama ?? row.Nama ?? row.NAMA ?? '',
+jantina: (row.jantina ?? row.Jantina ?? row.sex ?? '').toString().trim().toUpperCase().startsWith('L')?'L':'P',
+kelas: row.kelas ?? row.Kelas ?? row.class ?? '',
+tahun: row.tahun ?? row.Tahun ?? row.grade ?? row.kohort ?? '',
+...row
+}
+}).filter(r=>r.nama); // keep only rows with name
+buildMeta();
+renderAll();
+alert(`Import siap: ${RAW.length} rekod murid dimuatkan.`);
+}
+});
+});
+
+/* ========= META DETECTION ========= */
+function buildMeta(){
+if(RAW.length===0){ META={}; return; }
+const keys = Object.keys(RAW[0]);
+const has = s => keys.some(k=>k.toLowerCase().includes(s));
+META.akdCols = keys.filter(k=>/gred|markah/i.test(k));
+META.attCols = keys.filter(k=>/kehadir/i.test(k));
+META.kokoCols = keys.filter(k=>/koko|ko-kuri|kokuri/i.test(k));
+META.yuranCols = keys.filter(k=>/yuran|bantuan|rmt|kwamp/i.test(k));
+META.yearCol = keys.includes('tahun_data') ? 'tahun_data' : (keys.includes('tahun')? 'tahun' : null);
+}
+
+/* ========= RENDER ========= */
+function renderAll(){
+renderKPI();
+renderRingkasanKelas();
+renderRingkasanTahun();
+renderAkademik();
+renderHEM();
+renderKoko();
+renderArkib();
+}
+
+function renderKPI(){
+const total = RAW.length;
+const L = RAW.filter(r=>r.jantina==='L').length;
+const P = total - L;
+const kelasMap = by(RAW,'kelas');
+QS('#kpiTotal').textContent = total;
+QS('#kpiKelas').textContent = `${kelasMap.size} kelas`;
+QS('#kpiLP').textContent = `${L} / ${P}`;
+QS('#kpiLPpct').textContent = `${pct(L,total)}% L • ${pct(P,total)}% P`;
+}
+
+function makeBar(selector, labels, datasets, title){
+if(charts[selector]) charts[selector].destroy();
+const ctx = QS(selector).getContext('2d');
+charts[selector]= new Chart(ctx,{
+type:'bar',
+data:{labels, datasets},
+options:{
+responsive:true, maintainAspectRatio:false,
+plugins:{legend:{display:true}, title:{display:false, text:title}},
+scales:{y:{beginAtZero:true}}
+}
+});
+}
+
+function renderRingkasanKelas(){
+const m = by(RAW,'kelas');
+const rows=[...m.keys()].sort().map((k,i)=>{
+const arr = m.get(k);
+const L = arr.filter(r=>r.jantina==='L').length;
+const P = arr.length - L;
+return {idx:i+1, kelas:k, L,P, J:arr.length};
+});
+// table
+const tb = QS('#tblKelas tbody'); tb.innerHTML='';
+rows.forEach(r=>{
+const tr=document.createElement('tr');
+tr.innerHTML = `<td>${r.idx}</td><td>${r.kelas}</td><td>${r.L}</td><td>${r.P}</td><td>${r.J}</td>`;
+tb.appendChild(tr);
+});
+// chart
+makeBar('#chartKelas',
+rows.map(r=>r.kelas),
+[
+{label:'Lelaki', data:rows.map(r=>r.L)},
+{label:'Perempuan', data:rows.map(r=>r.P)},
+{label:'Jumlah', data:rows.map(r=>r.J)}
+],
+'Ringkasan Kelas');
+}
+
+function renderRingkasanTahun(){
+const m = by(RAW,'tahun');
+const rows=[...m.keys()].sort((a,b)=> (a+'').localeCompare(b+'')).map((k,i)=>{
+const arr = m.get(k);
+const L = arr.filter(r=>r.jantina==='L').length;
+const P = arr.length - L;
+return {idx:i+1, tahun:k, L,P, J:arr.length};
+});
+const tb = QS('#tblTahun tbody'); tb.innerHTML='';
+rows.forEach(r=>{
+const tr=document.createElement('tr');
+tr.innerHTML = `<td>${r.idx}</td><td>${r.tahun}</td><td>${r.L}</td><td>${r.P}</td><td>${r.J}</td>`;
+tb.appendChild(tr);
+});
+makeBar('#chartTahun',
+rows.map(r=>r.tahun),
+[
+{label:'Lelaki', data:rows.map(r=>r.L)},
+{label:'Perempuan', data:rows.map(r=>r.P)},
+{label:'Jumlah', data:rows.map(r=>r.J)}
+],
+'Ringkasan Tahun');
+}
+
+/* === Akademik === */
+function renderAkademik(){
+const cols = META.akdCols||[];
+QS('#akdHint').style.display = cols.length? 'none':'block';
+const tb = QS('#tblAkd tbody'); tb.innerHTML='';
+cols.forEach((c,i)=>{
+const ex = first(RAW,c);
+const tr=document.createElement('tr');
+tr.innerHTML = `<td>${i+1}</td><td>${c}</td><td>${(ex||'').toString().slice(0,24)}</td>`;
+tb.appendChild(tr);
+});
+// buat ringkasan kadar gred A/B/C (jika markah 0-100 pun ok)
+let A=0,B=0,C=0,Lain=0;
+RAW.forEach(r=>{
+cols.forEach(c=>{
+const v=(r[c]??'').toString().trim().toUpperCase();
+if(/^(A\+?|\b90|9\d|\b100)$/.test(v)) A++;
+else if(/^B|8\d/.test(v)) B++;
+else if(/^C|7\d/.test(v)) C++;
+else if(v) Lain++;
+});
+});
+makeBar('#chartAkd', ['A(≈≥90)','B(≈80s)','C(≈70s)','Lain'], [{label:'Kiraan', data:[A,B,C,Lain]}], 'Prestasi Akademik');
+}
+
+/* === HEM === */
+function renderHEM(){
+const cols = META.attCols||[];
+QS('#hemHint').style.display = cols.length? 'none':'block';
+// graf purata kehadiran (jika %)
+let purata=0, n=0;
+RAW.forEach(r=>{
+for(const c of cols){
+const v=(r[c]??'').toString().replace('%','');
+const num=parseFloat(v);
+if(!isNaN(num)){ purata+=num; n++; break; }
+}
+});
+const avg = n? Math.round(purata/n):0;
+makeBar('#chartHem', ['Purata % Kehadiran'], [{label:'% hadir', data:[avg]}], 'Kehadiran');
+// jadual ringkas
+const tb = QS('#tblHem tbody'); tb.innerHTML='';
+RAW.slice(0,50).forEach((r,i)=>{
+const hadirCol = META.attCols[0];
+const bantuCol = (META.yuranCols||[])[0];
+const tr=document.createElement('tr');
+tr.innerHTML = `<td>${i+1}</td><td>${r.nama}</td><td>${r.kelas}</td><td>${r[hadirCol]??''}</td><td>${r[bantuCol]??''}</td>`;
+tb.appendChild(tr);
+});
+}
+
+/* === Kokurikulum === */
+function renderKoko(){
+const koko = META.kokoCols||[];
+QS('#kokoHint').style.display = koko.length? 'none':'block';
+// kira populariti keahlian (ambil kolum koko pertama)
+const col = koko[0];
+const m = new Map();
+if(col){
+RAW.forEach(r=>{
+const v=(r[col]??'').toString().trim();
+if(!v) return;
+m.set(v,(m.get(v)||0)+1);
+});
+}
+const labels=[...m.keys()];
+const data=[...m.values()];
+makeBar('#chartKoko', labels, [{label:'Bil Ahli', data}], 'Keahlian Koko');
+// jadual
+const tb = QS('#tblKoko tbody'); tb.innerHTML='';
+RAW.slice(0,50).forEach((r,i)=>{
+const tr=document.createElement('tr');
+tr.innerHTML = `<td>${i+1}</td><td>${r.nama}</td><td>${r.kelas}</td><td>${col? (r[col]||''):''}</td><td>${(META.yuranCols||[]).map(c=>r[c]).filter(Boolean)[0]||''}</td>`;
+tb.appendChild(tr);
+});
+}
+
+/* === Arkib === */
+function renderArkib(yearFilter=null){
+const col = META.yearCol;
+const data = (!col||!yearFilter) ? RAW : RAW.filter(r=>(r[col]??'').toString().includes(yearFilter));
+const tb = QS('#tblArkib tbody'); tb.innerHTML='';
+data.slice(0,200).forEach((r,i)=>{
+const yr = (col? r[col] : r.tahun) || '';
+const tr=document.createElement('tr');
+tr.innerHTML = `<td>${i+1}</td><td>${r.nama}</td><td>${r.kelas}</td><td>${yr}</td><td>Auto arkib: ${yr? 'Tahun '+yr : '—'}</td>`;
+tb.appendChild(tr);
+});
+}
+QS('#btnArkib').addEventListener('click', ()=> renderArkib(QS('#arkibYear').value.trim()) );
+
+/* ========= EXPORT ========= */
+QS('#btnExport').addEventListener('click', ()=>{
+if(!RAW.length) return alert('Import CSV dulu.');
+// eksport ringkasan kelas
+const m = by(RAW,'kelas');
+const rows=[...m.keys()].sort().map(k=>{
+const arr=m.get(k); const L=arr.filter(r=>r.jantina==='L').length; const P=arr.length-L;
+return {kelas:k, lelaki:L, perempuan:P, jumlah:arr.length};
+});
+const csv = Papa.unparse(rows);
+const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+const a = document.createElement('a');
+a.href = URL.createObjectURL(blob);
+a.download = 'ringkasan_kelas.csv';
+a.click();
+});
+
+/* ========= PRINT ========= */
+QS('#btnPrint').addEventListener('click', ()=> window.print());
+
+/* ========= TEMPLATE CSV ========= */
+QS('#btnSample').addEventListener('click', ()=>{
+const sample = [
+["id","nama","jantina","kelas","tahun","kehadiran_2025","gred_bm","markah_math","koko_utama","pencapaian_koko","bantuan_rmt","tahun_data"],
+["M001","ALI BIN A","L","5 SAFA","5","97%","A","88","Bola Sepak","Zon","Ya","2025"],
+["M002","SITI BT B","P","5 SAFA","5","99%","B","75","Robotik","Negeri","Tidak","2025"],
+["M003","AHMAD BIN C","L","6 MARWA","6","95%","A","91","Pengakap","Daerah","Ya","2025"]
+];
+const csv = Papa.unparse(sample);
+const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+const a = document.createElement('a');
+a.href = URL.createObjectURL(blob);
+a.download = 'template_murid_induk.csv';
+a.click();
+});
+</script>
+</body>
+</html>
